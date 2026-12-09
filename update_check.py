@@ -18,6 +18,9 @@ def find_update(repo, current_version):
         headers={"Accept": "application/vnd.github+json", "User-Agent": "DesktopUpdateCheck"},
     )
     with urlopen(request, timeout=5) as response:
-        tag = json.load(response)["tag_name"]
+        release_name = json.load(response).get("name")
 
-    return tag if parse_version(tag) > current else None
+    if not release_name:
+        raise ValueError("У последнего релиза не указано название.")
+
+    return release_name if parse_version(release_name) > current else None
