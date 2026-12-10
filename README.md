@@ -2,8 +2,7 @@
 
 Графический интерфейс для Windows, который копирует содержимое одной папки в другую с помощью встроенной утилиты `robocopy`. По умолчанию приложение добавляет недостающие файлы, не перезаписывая существующие. Лишние файлы и папки в месте назначения не удаляются ни в одном режиме.
 
-- [Скачать установщик последней версии](https://github.com/Zapzatron/Robocopy_GUI/releases/latest)
-- [Открыть репозиторий на GitHub](https://github.com/Zapzatron/Robocopy_GUI)
+[![Release](https://img.shields.io/github/v/release/Zapzatron/Robocopy_GUI?style=for-the-badge&color=FACC15)](https://github.com/Zapzatron/Robocopy_GUI/releases/latest)
 
 ## Возможности
 
