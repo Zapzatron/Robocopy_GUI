@@ -17,10 +17,11 @@ def find_update(repo, current_version):
         f"https://api.github.com/repos/{repo}/releases/latest",
         headers={"Accept": "application/vnd.github+json", "User-Agent": "DesktopUpdateCheck"},
     )
+
     with urlopen(request, timeout=5) as response:
-        release_name = json.load(response).get("name")
+        tag = json.load(response).get("tag_name")
 
-    if not release_name:
-        raise ValueError("У последнего релиза не указано название.")
+    if not tag:
+        raise ValueError("У последнего релиза не указан тег.")
 
-    return release_name if parse_version(release_name) > current else None
+    return tag if parse_version(tag) > current else None
