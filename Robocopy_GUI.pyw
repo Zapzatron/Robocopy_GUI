@@ -17,65 +17,17 @@ from tempfile import TemporaryDirectory
 
 import webbrowser
 from update_check import find_update
-
-# Необязательные папки по умолчанию. "", если выбирать их нужно вручную.
-DEFAULT_SOURCE = ""
-DEFAULT_DESTINATION = ""
-
-DEFAULTS = {
-    "threads": 8,
-    "retries": 1,
-    "wait": 1,
-    "empty_dirs": True,
-    "dir_times": True,
-    "replace": False,
-    "restartable": False,
-    "exclude_dirs": "",
-}
-
-# Ограничения интерфейса. Для повторов и ожидания они намеренно консервативные, чтобы случайно не настроить очень долгое ожидание.
-LIMITS = {
-    "threads": (1, 128, "Потоки"),
-    "retries": (0, 100, "Повторы"),
-    "wait": (0, 300, "Ожидание"),
-}
-
-
-def validate_settings(settings):
-    if type(settings) is not dict or settings.keys() != DEFAULTS.keys():
-        raise ValueError("Набор параметров не соответствует формату конфигурации.")
-
-    for key, (low, high, label) in LIMITS.items():
-        value = settings[key]
-        if type(value) is not int or not low <= value <= high:
-            raise ValueError(f"«{label}»: введите целое число от {low} до {high}.")
-
-    for key, default in DEFAULTS.items():
-        if type(default) is bool and type(settings[key]) is not bool:
-            raise ValueError(f"Параметр {key!r} должен быть true или false.")
-
-    text = settings["exclude_dirs"]
-    if type(text) is not str:
-        raise ValueError("Исключения должны быть текстом.")
-
-    names = [name.strip() for name in text.split(";") if name.strip()]
-    for name in names:
-        if name in {".", ".."} or any(
-                c in '\\/:*?"<>|' or ord(c) < 32 for c in name
-        ):
-            raise ValueError(
-                f"Недопустимое имя исключаемой папки: {name!r}.\n"
-                "Указывайте имена папок без путей и масок, через «;»."
-            )
-    return names
-
-
-def validate_folder_value(value):
-    if type(value) is not str or any(ord(c) < 32 or c == '"' for c in value):
-        raise ValueError("Некорректный путь к папке.")
-    if value and not Path(value).is_absolute():
-        raise ValueError("В конфиге нужны абсолютные пути, например F:\\Фото.")
-    return os.path.normpath(value) if value else ""
+from robocopy_core import (
+    DEFAULT_SOURCE,
+    DEFAULT_DESTINATION,
+    DEFAULTS,
+    LIMITS,
+    build_command,
+    target_folder,
+    validate_copy_paths,
+    validate_folder_value,
+    validate_settings,
+)
 
 
 class ToolTip:
@@ -290,34 +242,6 @@ def main():
         validate_settings(settings)
         return settings
 
-    def target_folder(src, parent):
-        parent = Path(parent)
-        return parent / Path(src).name if use_source_name.get() else parent
-
-    def build_command(src, dst, settings, log):
-        excluded = validate_settings(settings)
-        command = [
-            str(exe), str(src), str(dst),
-            "/E" if settings["empty_dirs"] else "/S",
-            f"/MT:{settings['threads']}",
-            f"/R:{settings['retries']}",
-            f"/W:{settings['wait']}",
-            "/XJ",
-            "/COPY:DAT",
-            "/DCOPY:DAT" if settings["dir_times"] else "/DCOPY:DA",
-            "/NP",
-            f"/UNILOG:{log}",
-        ]
-        if not settings["replace"]:
-            command += ["/XC", "/XN", "/XO"]
-        if settings["restartable"]:
-            command.append("/Z")
-        if excluded:
-            command += ["/XD", *excluded]
-        # Журнал не должен копировать сам себя, если он попал в источник.
-        command += ["/XF", str(log)]
-        return command
-
     def choose_folder(variable, title):
         options = {"parent": root, "title": title, "mustexist": True}
         if variable.get():
@@ -437,12 +361,10 @@ def main():
             src_value = source.get()
             parent_value = destination.get()
             dst_value = (
-                target_folder(src_value, parent_value)
+                target_folder(src_value, parent_value, use_source_name=use_source_name.get())
                 if src_value and parent_value else "<Куда>"
             )
-            command = build_command(
-                src_value or "<Откуда>", dst_value, get_settings(), next_log
-            )
+            command = build_command(exe, src_value or "<Откуда>", dst_value, get_settings(), next_log)
             show_command(subprocess.list2cmdline(command))
         except ValueError as exc:
             show_command(f"Команда пока недоступна:\n{exc}")
@@ -738,20 +660,11 @@ def main():
             return
         try:
             settings = get_settings()
-            if not source.get() or not destination.get():
-                raise ValueError("Выберите обе папки: «Откуда» и «Куда».")
-            src = Path(validate_folder_value(source.get())).resolve(strict=True)
-            parent = Path(validate_folder_value(destination.get())).resolve(strict=True)
-            if not src.is_dir() or not parent.is_dir():
-                raise ValueError("Выберите две существующие папки.")
-
-            dst = target_folder(src, parent).resolve(strict=False)
-            if dst.exists() and not dst.is_dir():
-                raise ValueError(f"На месте папки назначения уже есть файл:\n{dst}")
-            if src == dst or src in dst.parents or dst in src.parents:
-                raise ValueError("Папки должны быть разными и не вложенными друг в друга.")
-            if src == Path(src.anchor):
-                raise ValueError("Выберите папку на диске, а не весь диск целиком.")
+            src, dst = validate_copy_paths(
+                source.get(),
+                destination.get(),
+                use_source_name=use_source_name.get(),
+            )
         except (OSError, RuntimeError, ValueError) as exc:
             messagebox.showerror("Проверьте папки и настройки", str(exc), parent=root)
             return
@@ -764,7 +677,7 @@ def main():
         if not confirm_copy(src, dst, rule):
             return
 
-        command = build_command(src, dst, settings, next_log)
+        command = build_command(exe, src, dst, settings, next_log)
         busy = True
         last_log = None
         for control in controls:
