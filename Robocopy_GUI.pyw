@@ -228,7 +228,7 @@ def main():
         ToolTip(label, f"{tooltip}:\n{link}")
 
     mode_header = ttk.Frame(simple)
-    mode_header.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(12, 4))
+    mode_header.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(12, 4))
     mode_header.columnconfigure(0, weight=1)
 
     mode = tk.StringVar()
@@ -238,7 +238,7 @@ def main():
 
     def toggle_mode_details():
         if mode_details_open.get():
-            details.grid(row=3, column=0, columnspan=3, sticky="ew")
+            details.grid(row=4, column=0, columnspan=3, sticky="ew")
             mode_button.configure(text="Скрыть")
         else:
             details.grid_remove()
@@ -290,6 +290,10 @@ def main():
         validate_settings(settings)
         return settings
 
+    def target_folder(src, parent):
+        parent = Path(parent)
+        return parent / Path(src).name if use_source_name.get() else parent
+
     def build_command(src, dst, settings, log):
         excluded = validate_settings(settings)
         command = [
@@ -322,6 +326,8 @@ def main():
         if selected:
             variable.set(os.path.normpath(selected))
 
+    use_source_name = tk.BooleanVar(value=False)
+
     for row, (label, variable) in enumerate(
             (("Откуда:", source), ("Куда:", destination))
     ):
@@ -336,18 +342,26 @@ def main():
         button.grid(row=row, column=2)
         controls.append(button)
 
+    source_name_box = ttk.Checkbutton(
+        simple,
+        text="Копировать в подпапку с именем исходной папки",
+        variable=use_source_name,
+    )
+    source_name_box.grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+    controls.append(source_name_box)
+
     ttk.Label(simple, textvariable=status, wraplength=610).grid(
-        row=5, column=0, columnspan=3, sticky="w", pady=(0, 10)
+        row=6, column=0, columnspan=3, sticky="w", pady=(0, 10)
     )
 
     actions = ttk.Frame(simple)
-    actions.grid(row=6, column=0, columnspan=3, sticky="w")
+    actions.grid(row=7, column=0, columnspan=3, sticky="w")
 
-    details.grid(row=3, column=0, columnspan=3, sticky="ew")
+    details.grid(row=4, column=0, columnspan=3, sticky="ew")
     details.grid_remove()
 
     progress = ttk.Progressbar(simple, mode="indeterminate")
-    progress.grid(row=4, column=0, columnspan=3, sticky="ew", pady=8)
+    progress.grid(row=5, column=0, columnspan=3, sticky="ew", pady=8)
 
     number_rows = [
         ("threads", "/MT — число потоков. Начните с 8."),
@@ -420,11 +434,14 @@ def main():
             else "Режим: добавлять недостающие файлы в «Куда», не заменяя существующие."
         )
         try:
+            src_value = source.get()
+            parent_value = destination.get()
+            dst_value = (
+                target_folder(src_value, parent_value)
+                if src_value and parent_value else "<Куда>"
+            )
             command = build_command(
-                source.get() or "<Откуда>",
-                destination.get() or "<Куда>",
-                get_settings(),
-                next_log,
+                src_value or "<Откуда>", dst_value, get_settings(), next_log
             )
             show_command(subprocess.list2cmdline(command))
         except ValueError as exc:
@@ -460,6 +477,7 @@ def main():
         if not filename:
             return
         try:
+            use_source_name.set(False)
             profile = json.loads(Path(filename).read_text(encoding="utf-8-sig"))
             if (
                     type(profile) is not dict
@@ -723,9 +741,13 @@ def main():
             if not source.get() or not destination.get():
                 raise ValueError("Выберите обе папки: «Откуда» и «Куда».")
             src = Path(validate_folder_value(source.get())).resolve(strict=True)
-            dst = Path(validate_folder_value(destination.get())).resolve(strict=True)
-            if not src.is_dir() or not dst.is_dir():
-                raise ValueError("Оба пути должны указывать на существующие папки.")
+            parent = Path(validate_folder_value(destination.get())).resolve(strict=True)
+            if not src.is_dir() or not parent.is_dir():
+                raise ValueError("Выберите две существующие папки.")
+
+            dst = target_folder(src, parent).resolve(strict=False)
+            if dst.exists() and not dst.is_dir():
+                raise ValueError(f"На месте папки назначения уже есть файл:\n{dst}")
             if src == dst or src in dst.parents or dst in src.parents:
                 raise ValueError("Папки должны быть разными и не вложенными друг в друга.")
             if src == Path(src.anchor):
@@ -787,6 +809,7 @@ def main():
 
     for variable in (source, destination, *variables.values()):
         variable.trace_add("write", refresh_preview)
+    use_source_name.trace_add("write", refresh_preview)
     refresh_preview()
     root.protocol("WM_DELETE_WINDOW", close)
 
