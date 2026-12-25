@@ -81,7 +81,7 @@ python Robocopy_GUI.pyw
 
 ## Сборка
 
-Сборка выполняется внешним сборщиком [Build_Maker](https://github.com/Zapzatron/Build_Maker), который не входит в этот репозиторий. Готовый установщик `Robocopy_GUI` публикуется в **GitHub Releases**.
+Сборка выполняется внешним сборщиком [Build_Maker](https://github.com/Zapzatron/Build_Maker), который не входит в этот репозиторий. Готовый установщик `Robocopy_GUI` публикуется в [GitHub Releases](https://github.com/Zapzatron/Robocopy_GUI/releases/latest).
 
 ## Лицензия
 
