@@ -1,3 +1,12 @@
+"""
+Robocopy_GUI
+Copyright (C) 2026-Present Klochay Alexander
+
+This file is part of Robocopy_GUI.
+It is licensed under the GNU General Public License v3.0 or later.
+See the LICENSE file for details.
+"""
+
 import json
 import os
 import queue

@@ -1,3 +1,12 @@
+"""
+Robocopy_GUI
+Copyright (C) 2026-Present Klochay Alexander
+
+This file is part of Robocopy_GUI.
+It is licensed under the GNU General Public License v3.0 or later.
+See the LICENSE file for details.
+"""
+
 import json
 import re
 from urllib.request import Request, urlopen
@@ -19,9 +28,10 @@ def find_update(repo, current_version):
     )
 
     with urlopen(request, timeout=5) as response:
-        tag = json.load(response).get("tag_name")
+        release = json.load(response)
 
-    if not tag:
-        raise ValueError("У последнего релиза не указан тег.")
+    tag = release.get("tag_name") if isinstance(release, dict) else None
+    if not isinstance(tag, str) or not tag.strip():
+        raise ValueError("У последнего релиза нет корректного тега версии.")
 
     return tag if parse_version(tag) > current else None
